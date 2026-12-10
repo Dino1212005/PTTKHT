@@ -11,3 +11,16 @@
 [2025-05-13 11:40:59] Sau khi cập nhật, giỏ hàng có 1 sản phẩm
 [2025-05-13 11:40:59] Đã xóa thông tin đơn hàng khỏi session
 [2025-05-13 11:40:59] Kết thúc xử lý hủy thanh toán, chuyển hướng về trang chủ
+[2026-12-07 14:08:37] Bắt đầu xử lý hủy thanh toán cho đơn hàng: 233
+[2026-12-07 14:08:37] Đã cập nhật trạng thái đơn hàng thành 'Đã hủy'
+[2026-12-07 14:08:37] Đơn hàng có 1 sản phẩm
+[2026-12-07 14:08:37] Session product_updates tồn tại với 1 sản phẩm
+[2026-12-07 14:08:37] Sản phẩm 0: pro_id = 66, size_id = 3, color_id = 2, quantity = 2
+[2026-12-07 14:08:37] Khách hàng ID: 42
+[2026-12-07 14:08:37] Giỏ hàng hiện tại: Tồn tại (cart_id: 2)
+[2026-12-07 14:08:37] Đang thêm sản phẩm: pro_id=66, color=2, size=3, qty=2, price=300
+[2026-12-07 14:08:37] Kiểm tra sản phẩm trong giỏ hàng: Chưa có
+[2026-12-07 14:08:37] Thêm mới sản phẩm vào giỏ hàng cart_id=2
+[2026-12-07 14:08:37] Sau khi cập nhật, giỏ hàng có 1 sản phẩm
+[2026-12-07 14:08:37] Đã xóa thông tin đơn hàng khỏi session
+[2026-12-07 14:08:37] Kết thúc xử lý hủy thanh toán, chuyển hướng về trang chủ

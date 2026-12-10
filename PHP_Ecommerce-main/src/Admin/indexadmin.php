@@ -40,6 +40,7 @@ if ($pdo) {
     exit;
 }
 
+
 // Hàm lấy quyền của người dùng
 function getUserPermissions($role_id, $pdo)
 {
@@ -56,7 +57,8 @@ function getUserPermissions($role_id, $pdo)
 function hasPermission($action, $permissions)
 {
     foreach ($permissions as $permission) {
-        if ($permission['permission_name'] === $action && $permission['trang_thai'] === 1) {
+        if (trim($permission['permission_name']) === $action
+            && (int)$permission['trang_thai'] === 1) {
             return true;
         }
     }

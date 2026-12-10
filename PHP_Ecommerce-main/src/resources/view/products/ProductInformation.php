@@ -14,9 +14,6 @@ $color = array();
 if (isset($_GET['pro_id'])) {
     setlocale(LC_MONETARY, 'en_US');
 
-
-    // var_dump(getAllChitietSp($_GET['pro_id']));
-
     $pro_id = (int)$_GET['pro_id'];
     $results = queryonepro($pro_id);
     extract($results);
@@ -24,6 +21,23 @@ if (isset($_GET['pro_id'])) {
     $color = query_allcolor();
     $dsbl = loadall_binhluan($pro_id);
     $pro_chitiet = query_prochitiet($pro_id);
+
+    /* ===== Gom danh sách size / màu (không trùng) và tồn kho từng biến thể ===== */
+    $ds_size = array();        // size_id  => thông tin size
+    $ds_color = array();       // color_id => thông tin màu
+    $ton_bien_the = array();   // "sizeId_colorId" => số lượng tồn
+    foreach ($pro_chitiet as $ct) {
+        $sid = (int)$ct['size_id'];
+        $cid = (int)$ct['color_id'];
+        if (!isset($ds_size[$sid])) {
+            $ds_size[$sid] = query_onesize($sid);
+        }
+        if (!isset($ds_color[$cid])) {
+            $ds_color[$cid] = query_onecolor($cid);
+        }
+        $key = $sid . '_' . $cid;
+        $ton_bien_the[$key] = (isset($ton_bien_the[$key]) ? $ton_bien_the[$key] : 0) + (int)$ct['soluong'];
+    }
 
     if (!isset($_SESSION['last_view'][$pro_id]) || (time() - $_SESSION['last_view'][$pro_id]) > $view_interval) {
         updateProductViews($pro_id);
@@ -57,7 +71,7 @@ if (isset($_GET['pro_id'])) {
                     <div class="d-flex mt-4">
                         <span class="me-4">
                             <i class="bi bi-check"></i>
-                            Instock: <span class="fw-bold"> <?php echo $pro_stock; ?></span> items
+                            Instock: <span class="fw-bold" id="variantStock">Chọn size và màu để xem số lượng</span>
                         </span>
                         <span class="ms-4">
                             <i class="fa fa-eye" aria-hidden="true"></i>
@@ -65,48 +79,38 @@ if (isset($_GET['pro_id'])) {
                                 <?php echo $pro_viewer; ?></span>
                             viewer
                         </span>
-
-
                     </div>
                     <div class="mt-4">
                         <label id="text-des" class="me-3" for="cart_qty">Quantity: </label>
-                        <input class="form-control w-25" type="number" id="cart_qty" name="cart_qty" max="10" min="1"
+                        <input class="form-control w-25" type="number" id="cart_qty" name="cart_qty" min="1"
                             size="3" value="1">
                     </div>
 
                     <H6 class="me-3 mt-3">
                         Size:
                     </H6>
-                    <select name="size" required>
+                    <select name="size" id="sizeSelect" required>
                         <option value="" disabled selected>Please select size</option>
-                        <?php foreach ($pro_chitiet as $proSize) {
-                            $size = query_onesize($proSize['size_id']);
-                        ?>
-                            <option value="<?= $size['size_id'] ?>"><?= $size['size_name'] ?></option>
+                        <?php foreach ($ds_size as $s) { ?>
+                            <option value="<?= $s['size_id'] ?>"><?= $s['size_name'] ?></option>
                         <?php } ?>
                     </select>
-
 
                     <div class="mt-4 d-flex">
                         <H6 class="me-3 mt-1">
                             Color:
                         </H6>
-                        <?php foreach ($pro_chitiet as $proColor) {
-                            $color = query_onecolor($proColor['color_id']);
-                            // var_dump($color);
-                        ?>
+                        <?php foreach ($ds_color as $c) { ?>
                             <div class="d-flex">
                                 <div class="form-check abc-checkbox mt-1">
-                                    <input class="form-check-input" id="checkbox1" name="color" type="radio"
-                                        value="<?= $color['color_id'] ?>" required>
+                                    <input class="form-check-input color-checkbox" id="color_<?= $c['color_id'] ?>"
+                                        name="color" type="radio" value="<?= $c['color_id'] ?>" required>
                                 </div>
-                                <button type="button" class="btn text-dark me-2 border-primary mb-3"
-                                    style="background-color: <?= $color['color_ma'] ?>"><?= $color['color_name'] ?></button>
+                                <button type="button" class="btn text-dark me-2 border-primary mb-3 color-button"
+                                    data-color-id="<?= $c['color_id'] ?>"
+                                    style="background-color: <?= $c['color_ma'] ?>"><?= $c['color_name'] ?></button>
                             </div>
-
-                        <?php }
-
-                        ?>
+                        <?php } ?>
                     </div>
                     <div class="d-flex flex-column">
                         <div class="d-flex">
@@ -144,7 +148,6 @@ if (isset($_GET['pro_id'])) {
                     <?php
                     $sql = "select * from products_favourite where pro_id = $pro_id and kh_id = $kh_id";
                     $like = pdo_query_one($sql);
-                    // var_dump($like) ;
                     if (is_array($like) == false) {
                         echo '<button style="width: 41%;" class="btn bg-info bg-opacity-20 border border-info border-start-0 mt-4 btn-md text-dark fw-bold text-center" type="submit" name="like">Add to Favorites <i class="fa fa-heart text-danger" aria-hidden="true"></i></button>';
                     } else {
@@ -153,7 +156,6 @@ if (isset($_GET['pro_id'])) {
                     ?>
 
                 </form>
-
 
             <?php
             }
@@ -177,7 +179,6 @@ if (isset($_GET['pro_id'])) {
                 <div class="table-responsive">
                     <table class="table table-hover">
                         <?php
-
                         foreach ($dsbl as $bl) {
                             extract($bl);
                         ?>
@@ -210,16 +211,74 @@ if (isset($_GET['pro_id'])) {
         </div>
 
         <script>
+            // Tồn kho từng biến thể: { "sizeId_colorId": soLuong }
+            const tonBienThe = <?= json_encode(isset($ton_bien_the) ? (object)$ton_bien_the : new stdClass()) ?>;
+
+            const sizeSelect = document.getElementById('sizeSelect');
+            const qtyInput = document.getElementById('cart_qty');
+            const stockEl = document.getElementById('variantStock');
+            const addBtn = document.getElementById('addToCartBtn');
+            const daDangNhap = <?= isset($_SESSION['acount']) ? 'true' : 'false' ?>;
+
+            function layMauDangChon() {
+                const r = document.querySelector('input[name="color"]:checked');
+                return r ? r.value : '';
+            }
+
+            // Cập nhật số lượng hiển thị theo size + màu đang chọn
+            function capNhatTonKho() {
+                if (!stockEl) return;
+                const sizeId = sizeSelect ? sizeSelect.value : '';
+                const colorId = layMauDangChon();
+
+                if (!sizeId || !colorId) {
+                    stockEl.textContent = 'Chọn size và màu để xem số lượng';
+                    stockEl.className = 'fw-bold';
+                    if (qtyInput) qtyInput.removeAttribute('max');
+                    if (addBtn && daDangNhap) addBtn.disabled = false;
+                    return;
+                }
+
+                const key = sizeId + '_' + colorId;
+                if (!(key in tonBienThe)) {
+                    stockEl.textContent = 'Không có phiên bản này';
+                    stockEl.className = 'fw-bold text-danger';
+                    if (addBtn) addBtn.disabled = true;
+                    return;
+                }
+
+                const ton = parseInt(tonBienThe[key], 10) || 0;
+                if (ton <= 0) {
+                    stockEl.textContent = 'Hết hàng';
+                    stockEl.className = 'fw-bold text-danger';
+                    if (addBtn) addBtn.disabled = true;
+                    return;
+                }
+
+                stockEl.textContent = ton + ' items';
+                stockEl.className = 'fw-bold';
+                if (qtyInput) {
+                    qtyInput.max = ton;
+                    if (parseInt(qtyInput.value, 10) > ton) qtyInput.value = ton;
+                }
+                if (addBtn && daDangNhap) addBtn.disabled = false;
+            }
+
             document.addEventListener("DOMContentLoaded", function() {
-                var colorButtons = document.querySelectorAll('.color-button');
-                colorButtons.forEach(function(button) {
+                // Bấm nút tên màu cũng chọn radio tương ứng
+                document.querySelectorAll('.color-button').forEach(function(button) {
                     button.addEventListener('click', function() {
-                        var colorId = this.getAttribute('data-color-id');
-                        var checkboxes = document.querySelectorAll('.color-checkbox');
-                        checkboxes.forEach(function(checkbox) {
-                            checkbox.checked = (checkbox.value == colorId);
+                        const colorId = this.getAttribute('data-color-id');
+                        document.querySelectorAll('.color-checkbox').forEach(function(radio) {
+                            radio.checked = (radio.value == colorId);
                         });
+                        capNhatTonKho();
                     });
+                });
+
+                if (sizeSelect) sizeSelect.addEventListener('change', capNhatTonKho);
+                document.querySelectorAll('.color-checkbox').forEach(function(radio) {
+                    radio.addEventListener('change', capNhatTonKho);
                 });
             });
 
@@ -231,50 +290,51 @@ if (isset($_GET['pro_id'])) {
                 }
             }
 
-            document.getElementById('addToCartForm').addEventListener('submit', function(e) {
-                if (e.submitter && e.submitter.name === 'addtocart') {
-                    e.preventDefault();
+            const addToCartForm = document.getElementById('addToCartForm');
+            if (addToCartForm) {
+                addToCartForm.addEventListener('submit', function(e) {
+                    if (e.submitter && e.submitter.name === 'addtocart') {
+                        e.preventDefault();
 
-                    const formData = new FormData(this);
+                        const formData = new FormData(this);
 
-                    fetch(this.action, {
-                            method: 'POST',
-                            body: formData
-                        })
-                        .then(response => {
-                            if (!response.ok) {
-                                throw new Error('Network response was not ok');
-                            }
-                            return response.text();
-                        })
-                        .then(text => {
-                            console.log('Raw response:', text);
-                            try {
-                                return JSON.parse(text);
-                            } catch (e) {
-                                throw new Error('Invalid JSON: ' + e + '\nRaw response: ' + text);
-                            }
-                        })
-                        .then(data => {
-                            const messageElement = document.getElementById('cartMessage');
-                            messageElement.textContent = data.message;
-                            messageElement.className = data.success ? 'text-success fs-6 mt-2' : 'text-danger fs-6 mt-2';
+                        fetch(this.action, {
+                                method: 'POST',
+                                body: formData
+                            })
+                            .then(response => {
+                                if (!response.ok) {
+                                    throw new Error('Network response was not ok');
+                                }
+                                return response.text();
+                            })
+                            .then(text => {
+                                console.log('Raw response:', text);
+                                try {
+                                    return JSON.parse(text);
+                                } catch (e) {
+                                    throw new Error('Invalid JSON: ' + e + '\nRaw response: ' + text);
+                                }
+                            })
+                            .then(data => {
+                                const messageElement = document.getElementById('cartMessage');
+                                messageElement.textContent = data.message;
+                                messageElement.className = data.success ? 'text-success fs-6 mt-2' : 'text-danger fs-6 mt-2';
 
-                            // Cập nhật số lượng trong badge giỏ hàng nếu thành công
-                            if (data.success && data.cartQuantity !== undefined) {
-                                updateCartBadge(data.cartQuantity);
-                            }
+                                if (data.success && data.cartQuantity !== undefined) {
+                                    updateCartBadge(data.cartQuantity);
+                                }
 
-                            // Tự động ẩn thông báo sau 3 giây
-                            setTimeout(() => {
-                                messageElement.textContent = '';
-                            }, 3000);
-                        })
-                        .catch(error => {
-                            console.error('Error details:', error);
-                            document.getElementById('cartMessage').textContent = 'Có lỗi xảy ra: ' + error.message;
-                            document.getElementById('cartMessage').className = 'text-danger fs-6 mt-2';
-                        });
-                }
-            });
+                                setTimeout(() => {
+                                    messageElement.textContent = '';
+                                }, 3000);
+                            })
+                            .catch(error => {
+                                console.error('Error details:', error);
+                                document.getElementById('cartMessage').textContent = 'Có lỗi xảy ra: ' + error.message;
+                                document.getElementById('cartMessage').className = 'text-danger fs-6 mt-2';
+                            });
+                    }
+                });
+            }
         </script>
