@@ -23,8 +23,22 @@
         pdo_execute($sql);
     }
     function add_order($kh_id,$order_date,$order_trangthai,$order_address,$tongtien){
-        $sql = "insert into `order`( `kh_id`, `order_date`, `order_trangthai`, `order_adress`, `order_totalprice`) values ('$kh_id','$order_date','$order_trangthai','$order_address','$tongtien')";
-        pdo_execute($sql);
+        $conn = get_connect();
+        $sql = "INSERT INTO `order` (`kh_id`, `order_date`, `order_trangthai`, `order_adress`, `order_totalprice`) VALUES (?, ?, ?, ?, ?)";
+        $statement = $conn->prepare($sql);
+        $statement->execute(array($kh_id, $order_date, $order_trangthai, $order_address, $tongtien));
+        return $conn->lastInsertId();
+    }
+    function build_delivery_address($detail, $ward, $district, $city){
+        $parts = array_map('trim', array($detail, $ward, $district, $city));
+        foreach ($parts as $part) {
+            if ($part === '') {
+                return false;
+            }
+        }
+
+        $address = implode(', ', $parts);
+        return preg_match('/^.{1,250}$/us', $address) ? $address : false;
     }
     function querycart_update($cart_chitiet_id){
         $sql = "select * from cart_chitiet where cart_chitiet_id = $cart_chitiet_id";
@@ -49,9 +63,15 @@
         $result = pdo_query_one($sql);
         return $result;
     }
-    function del_cart_order($pro_id,$cart_id){
-        $sql = "delete from cart_chitiet where pro_id = $pro_id and cart_id = $cart_id";
-        pdo_execute($sql);
+    function del_cart_order($pro_id,$cart_id,$color_id = null,$size_id = null){
+        if ($color_id !== null && $size_id !== null) {
+            $sql = "DELETE FROM cart_chitiet WHERE pro_id = ? AND cart_id = ? AND color_id = ? AND size_id = ?";
+            pdo_execute($sql, $pro_id, $cart_id, $color_id, $size_id);
+            return;
+        }
+
+        $sql = "DELETE FROM cart_chitiet WHERE pro_id = ? AND cart_id = ?";
+        pdo_execute($sql, $pro_id, $cart_id);
 
     }
 ?>

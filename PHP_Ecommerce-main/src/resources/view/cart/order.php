@@ -1,111 +1,135 @@
 <?php
 
-if (isset($_POST['placeordered'])) {
-    $size = $_POST['size'];
-    $color = $_POST['color'];
-    $soluong = $_POST['soluong'];
-    $pro_id = $_POST['pro_id'];
-    $kh_id  = $_POST['kh_id'];
-    $cart_kh = querycart_kh($kh_id);
-    $address = $_POST['address'];
-    $trangthai = 'Đang chờ xác nhận';
-    date_default_timezone_set('Asia/Ho_Chi_Minh'); // timezone Việt Nam
-    $time = date('d-m-y');
-    $tongtien = $_POST['tongtien'];
+if (!isset($_POST['placeordered'])) {
+    return;
+}
 
-    // Create the order first
-    add_order($kh_id, $time, $trangthai, $address, $tongtien);
+$account = isset($_SESSION['acount']) ? $_SESSION['acount'] : null;
+$hasCustomerId = is_array($account) && array_key_exists('kh_id', $account);
+$customerId = $hasCustomerId ? (int)$account['kh_id'] : 0;
+$paymentMethod = isset($_POST['thanhtoan']) ? (int)$_POST['thanhtoan'] : 0;
+$sizes = isset($_POST['size']) && is_array($_POST['size']) ? $_POST['size'] : array();
+$colors = isset($_POST['color']) && is_array($_POST['color']) ? $_POST['color'] : array();
+$quantities = isset($_POST['soluong']) && is_array($_POST['soluong']) ? $_POST['soluong'] : array();
+$productIds = isset($_POST['pro_id']) && is_array($_POST['pro_id']) ? $_POST['pro_id'] : array();
+$deliveryAddress = build_delivery_address(
+    trim((string)($_POST['address'] ?? '')),
+    trim((string)($_POST['ward_name'] ?? '')),
+    trim((string)($_POST['district_name'] ?? '')),
+    trim((string)($_POST['city_name'] ?? ''))
+);
 
-    // Get the newly created order ID
-    $sql = "select * from `order` where order_id = (select max(order_id) from `order`)";
-    $order_chitiet = pdo_query_one($sql);
+if (!$hasCustomerId || $customerId < 0 || !isset($_POST['kh_id']) || (int)$_POST['kh_id'] !== $customerId ||
+    !in_array($paymentMethod, array(1, 2), true) || empty($sizes) ||
+    count($sizes) !== count($colors) || count($sizes) !== count($quantities) ||
+    count($sizes) !== count($productIds) || $deliveryAddress === false) {
+    http_response_code(400);
+    exit('Thông tin đặt hàng không hợp lệ.');
+}
 
-    $add_order_chitiet = array(
-        "pro_id" => $pro_id,
-        "color" => $color,
-        "soluong" => $soluong,
-        "size" => $size
+if ($paymentMethod === 2) {
+    vnpay_get_config();
+}
+
+$cart = querycart_kh($customerId);
+if (!$cart) {
+    http_response_code(400);
+    exit('Không tìm thấy giỏ hàng.');
+}
+
+$cartItems = querycart_chitiet($cart['cart_id']);
+$orderItems = array();
+$totalPrice = 10;
+
+foreach ($sizes as $index => $size) {
+    $productId = filter_var($productIds[$index], FILTER_VALIDATE_INT);
+    $colorId = filter_var($colors[$index], FILTER_VALIDATE_INT);
+    $sizeId = filter_var($size, FILTER_VALIDATE_INT);
+    $quantity = filter_var($quantities[$index], FILTER_VALIDATE_INT);
+
+    if (!$productId || !$colorId || !$sizeId || !$quantity || $quantity < 1 || $quantity > 99) {
+        http_response_code(400);
+        exit('Sản phẩm hoặc số lượng không hợp lệ.');
+    }
+
+    $isInCart = false;
+    foreach ($cartItems as $cartItem) {
+        if ((int)$cartItem['pro_id'] === $productId && (int)$cartItem['color_id'] === $colorId &&
+            (int)$cartItem['size_id'] === $sizeId) {
+            $isInCart = true;
+            break;
+        }
+    }
+
+    $product = queryonepro($productId);
+    $stock = query_pro_soluong($productId, $colorId, $sizeId);
+    if (!$isInCart || !$product || !$stock || $quantity > (int)$stock['soluong']) {
+        http_response_code(400);
+        exit('Sản phẩm không còn đủ tồn kho hoặc không có trong giỏ hàng.');
+    }
+
+    $totalPrice += (int)$product['pro_price'] * $quantity;
+    $orderItems[] = array(
+        'pro_id' => $productId,
+        'color_id' => $colorId,
+        'size_id' => $sizeId,
+        'quantity' => $quantity,
+        'price' => (int)$product['pro_price']
+    );
+}
+
+date_default_timezone_set('Asia/Ho_Chi_Minh');
+$status = $paymentMethod === 2 ? 'Chờ thanh toán' : 'Đang chờ xác nhận';
+$orderId = add_order($customerId, date('d-m-y'), $status, $deliveryAddress, $totalPrice);
+
+foreach ($orderItems as $item) {
+    add_chitietdonhang(
+        $orderId,
+        $item['pro_id'],
+        $item['color_id'],
+        $item['size_id'],
+        $item['price'],
+        $item['quantity']
     );
 
-    // Mảng lưu trữ thông tin cập nhật số lượng sản phẩm
-    $product_updates = array();
+    del_cart_order($item['pro_id'], $cart['cart_id'], $item['color_id'], $item['size_id']);
 
-    // Process the order items
-    for ($i = 0; $i < count($size); $i++) {
-        $products = queryonepro($add_order_chitiet['pro_id'][$i]);
-        $pro_order = $add_order_chitiet['pro_id'][$i];
-        $sl_order = $add_order_chitiet['soluong'][$i];
-        $size_order = $add_order_chitiet['size'][$i];
-        $color_order = $add_order_chitiet['color'][$i];
-        $pro_chitiet = query_pro_soluong($pro_order, $color_order, $size_order);
-        $sl = $pro_chitiet['soluong'];
-
-        // Add order details
-        add_chitietdonhang($order_chitiet['order_id'], $add_order_chitiet['pro_id'][$i], $add_order_chitiet['color'][$i], $add_order_chitiet['size'][$i], $products['pro_price'], $add_order_chitiet['soluong'][$i]);
-
-        // Remove from cart
-        del_cart_order($add_order_chitiet['pro_id'][$i], $cart_kh['cart_id']);
-
-        // Lưu thông tin để cập nhật sau khi thanh toán thành công
-        $product_updates[] = array(
-            'pro_id' => $pro_order,
-            'size_id' => $size_order,
-            'color_id' => $color_order,
-            'quantity' => $sl_order,
-            'current_stock' => $sl,
-            'price' => $products['pro_price']
+    if ($paymentMethod === 1) {
+        pdo_execute(
+            'UPDATE pro_chitiet SET soluong = soluong - ? WHERE pro_id = ? AND size_id = ? AND color_id = ? AND soluong >= ?',
+            $item['quantity'],
+            $item['pro_id'],
+            $item['size_id'],
+            $item['color_id'],
+            $item['quantity']
         );
-
-        // Chỉ cập nhật số lượng sản phẩm nếu là thanh toán khi nhận hàng
-        if ($_POST['thanhtoan'] == 1) {
-            $sql = "update pro_chitiet set soluong = $sl - $sl_order where pro_id = $pro_order and size_id = $size_order and color_id = $color_order";
-            pdo_execute($sql);
-        }
-    }
-
-    // Handle payment methods
-    if ($_POST['thanhtoan'] == 2) {
-        // Chuyển đến trang thanh toán đơn giản thay vì VNPay
-        $_SESSION['order_id'] = $order_chitiet['order_id'];
-        $_SESSION['order_total'] = $tongtien;
-        $_SESSION['product_updates'] = $product_updates;
-
-        // Ghi log để debug
-        $log_file = __DIR__ . '/debug_order.log';
-        $timestamp = date('Y-m-d H:i:s');
-        $log_message = "[$timestamp] Đặt hàng nhiều sản phẩm: Đơn hàng #{$order_chitiet['order_id']}, Số lượng sản phẩm: " . count($product_updates) . "\n";
-        file_put_contents($log_file, $log_message, FILE_APPEND);
-
-        header('Location: index.php?act=simple_payment');
-        die();
-    } else {
-        // For AJAX requests (Cash on Delivery)
-        // Check if this is an AJAX request
-        $isAjax = !empty($_SERVER['HTTP_X_REQUESTED_WITH']) &&
-            strtolower($_SERVER['HTTP_X_REQUESTED_WITH']) == 'xmlhttprequest';
-
-        // Prepare response data
-        $responseData = [
-            'status' => 'success',
-            'message' => 'Đặt hàng thành công! Cảm ơn bạn đã mua sắm.',
-            'order_id' => $order_chitiet['order_id']
-        ];
-
-        if ($isAjax) {
-            // Set appropriate headers for JSON response
-            header('Content-Type: application/json');
-            echo json_encode($responseData);
-            exit();
-        } else {
-            // Regular form submission (fallback)
-?>
-            <script>
-                alert('Đặt hàng thành công! Cảm ơn bạn đã mua sắm.');
-                window.location.href = 'index.php?act=home';
-            </script>
-<?php
-            exit();
-        }
     }
 }
+
+if ($paymentMethod === 2) {
+    $paymentUrl = vnpay_create_payment_url(
+        $orderId,
+        $totalPrice,
+        isset($_SERVER['REMOTE_ADDR']) ? $_SERVER['REMOTE_ADDR'] : '127.0.0.1'
+    );
+    header('Location: ' . $paymentUrl);
+    exit;
+}
+
+$isAjax = !empty($_SERVER['HTTP_X_REQUESTED_WITH']) &&
+    strtolower($_SERVER['HTTP_X_REQUESTED_WITH']) === 'xmlhttprequest';
+
+if ($isAjax) {
+    header('Content-Type: application/json; charset=utf-8');
+    echo json_encode(array(
+        'status' => 'success',
+        'message' => 'Đặt hàng thành công! Cảm ơn bạn đã mua sắm.',
+        'order_id' => $orderId
+    ));
+    exit;
+}
 ?>
+<script>
+alert('Đặt hàng thành công! Cảm ơn bạn đã mua sắm.');
+window.location.href = 'index.php?act=home';
+</script>

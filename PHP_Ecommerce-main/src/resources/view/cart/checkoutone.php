@@ -43,6 +43,9 @@ if (isset($_SESSION['acount']) && $_SESSION['acount']) {
                     <select name="ward" class="form-select form-select-sm" id="ward" aria-label=".form-select-sm" required>
                         <option value="" selected>Choose a ward</option>
                     </select>
+                    <input type="hidden" name="city_name" id="city_name">
+                    <input type="hidden" name="district_name" id="district_name">
+                    <input type="hidden" name="ward_name" id="ward_name">
                     <div class="form-group mt-3">
                         <input type="email" class="form-control mt-2 fs-6" name="email"
                             value="<?php echo $_SESSION['acount']['kh_mail']; ?>" placeholder="Enter your email*" required>
@@ -182,6 +185,9 @@ if (isset($_SESSION['acount']) && $_SESSION['acount']) {
                 citis.onchange = function() {
                     district.length = 1;
                     ward.length = 1;
+                    document.getElementById("city_name").value = citis.selectedIndex > 0 ? citis.options[citis.selectedIndex].text : "";
+                    document.getElementById("district_name").value = "";
+                    document.getElementById("ward_name").value = "";
                     if (this.value != "") {
                         const result = data.filter(n => n.Id === this.value);
 
@@ -192,6 +198,8 @@ if (isset($_SESSION['acount']) && $_SESSION['acount']) {
                 };
                 district.onchange = function() {
                     ward.length = 1;
+                    document.getElementById("district_name").value = district.selectedIndex > 0 ? district.options[district.selectedIndex].text : "";
+                    document.getElementById("ward_name").value = "";
                     const dataCity = data.filter((n) => n.Id === citis.value);
                     if (this.value != "") {
                         const dataWards = dataCity[0].Districts.filter(n => n.Id === this.value)[0].Wards;
@@ -200,6 +208,9 @@ if (isset($_SESSION['acount']) && $_SESSION['acount']) {
                             wards.options[wards.options.length] = new Option(w.Name, w.Id);
                         }
                     }
+                };
+                wards.onchange = function() {
+                    document.getElementById("ward_name").value = wards.selectedIndex > 0 ? wards.options[wards.selectedIndex].text : "";
                 };
             }
         </script>

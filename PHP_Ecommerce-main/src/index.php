@@ -6,10 +6,21 @@ include './app/model/product.php';
 include './app/model/cate.php';
 include './app/model/khachhang.php';
 include './app/model/cart.php';
+include './app/model/vnpay.php';
 include './app/model/binhluan.php';
 include './app/model/color.php';
 include './app/model/size.php';
 include './app/model/donhang.php';
+
+if (isset($_GET['act']) && $_GET['act'] === 'vnpay_return') {
+    vnpay_handle_return();
+    exit;
+}
+
+if (isset($_GET['act']) && $_GET['act'] === 'vnpay_ipn') {
+    vnpay_handle_ipn();
+}
+
 
 // Handle AJAX requests for combined filtering (sort + price range)
 if (isset($_GET['act']) && $_GET['act'] == 'combinedFilter') {

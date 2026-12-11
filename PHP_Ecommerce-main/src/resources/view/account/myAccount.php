@@ -144,11 +144,12 @@
                                             <?php
                                             if ($order_trangthai == 'Đang chờ xác nhận') {
                                                 ?>
-                                            <a href="index.php?act=cancel_order&order_id=<?= $order_id ?>">
-                                                <button type="button" class="btn btn-info" data-bs-toggle="modal" data-bs-target="#exampleModal">
+                                            <form action="index.php?act=cancel_order" method="post">
+                                                <input type="hidden" name="order_id" value="<?= (int)$order_id ?>">
+                                                <button type="submit" class="btn btn-info">
                                                     <i class="fa-solid fa-xmark" aria-hidden="true"></i> Cancel order
                                                 </button>
-                                            </a>
+                                            </form>
                                             <?php
                                             }
                                             ?>
